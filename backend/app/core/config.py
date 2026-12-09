@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     # (and storage) as before at a very small quality cost. Changing this means a NEW Qdrant collection.
     EMBEDDING_DIMENSIONS: int = 512
     EMBEDDING_TIMEOUT_SECONDS: float = 30.0
-    EMBEDDING_MAX_RETRIES: int = 3
+    EMBEDDING_MAX_RETRIES: int = 5
+    # Embedding API calls allowed in flight at once (across ALL users). Lower it if you still see 429s.
+    EMBEDDING_CONCURRENCY: int = 2
     # Images per API request (an upload chunk is at most 16 files).
     EMBEDDING_BATCH_SIZE: int = 16
 

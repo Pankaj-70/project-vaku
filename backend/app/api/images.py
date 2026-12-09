@@ -32,7 +32,7 @@ from app.schemas.image import (
     UploadResult,
     UploadStatus,
 )
-from app.services.clip_service import get_clip_service
+from app.services.clip_service import EmbeddingBusy, get_clip_service
 from app.services.qdrant_service import (
     existing_image_hashes,
     get_all_user_image_ids,
@@ -259,6 +259,10 @@ async def _process_chunk(
             _encode_images,
             [image for _, image in to_encode],
         )
+    except EmbeddingBusy:
+        # Rate limit / outage of the embedding API: NOT the image's fault. Let the caller answer 503 so the app retries.
+        logger.warning("Embedding API busy; asking the client to retry")
+        raise
     except Exception:
         logger.exception("Image embedding failed")
         for item, _ in to_encode:
@@ -321,6 +325,7 @@ async def _run_upload(
 
         items.append(item)
 
+    busy = False
     try:
         candidates = [
             item for item in items
@@ -348,6 +353,9 @@ async def _run_upload(
 
             try:
                 await _process_chunk(chunk, existing, user_id)
+            except EmbeddingBusy:
+                busy = True
+                break
             except Exception:
                 logger.exception("Unexpected error processing upload chunk")
 
@@ -358,6 +366,14 @@ async def _run_upload(
     finally:
         for file in files:
             await file.close()
+
+    if busy:
+        # Safe to retry as a whole: uploads are idempotent (photos stored so far come back as "already_existed").
+        raise HTTPException(
+            status_code=503,
+            detail="Image analysis is busy, retry shortly.",
+            headers={"Retry-After": "10"},
+        )
 
     # Duplicates within the request copy the first copy's outcome.
     for item in items:
@@ -468,11 +484,18 @@ async def search_images(
     loop = asyncio.get_running_loop()
 
     # Same pool as uploads, so the blocking API call stays off the event loop.
-    text_embedding = await loop.run_in_executor(
-        CLIP_POOL,
-        _encode_text,
-        query,
-    )
+    try:
+        text_embedding = await loop.run_in_executor(
+            CLIP_POOL,
+            _encode_text,
+            query,
+        )
+    except EmbeddingBusy:
+        raise HTTPException(
+            status_code=503,
+            detail="Search is busy, retry shortly.",
+            headers={"Retry-After": "5"},
+        )
 
     # Qdrant only searches images belonging to this user.
     results = await run_in_threadpool(
