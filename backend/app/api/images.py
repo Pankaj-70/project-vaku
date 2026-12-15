@@ -510,8 +510,10 @@ async def search_images(
         min_score=settings.SEARCH_MIN_SCORE,
     )
     t2 = time.perf_counter()
-    logger.info("search embed=%.0fms qdrant=%.0fms hits=%d", (t1 - t0) * 1000, (t2 - t1) * 1000, len(results))
-
+    print(
+        f"search embed={(t1 - t0) * 1000:.0f}ms qdrant={(t2 - t1) * 1000:.0f}ms hits={len(results)}",
+        flush=True,
+    )
     results.sort(
         key=lambda result: result["score"],
         reverse=True,
