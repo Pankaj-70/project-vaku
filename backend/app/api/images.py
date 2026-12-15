@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+import time
 
 from fastapi import (
     APIRouter,
@@ -485,6 +486,7 @@ async def search_images(
 
     # Same pool as uploads, so the blocking API call stays off the event loop.
     try:
+        t0 = time.perf_counter()
         text_embedding = await loop.run_in_executor(
             CLIP_POOL,
             _encode_text,
@@ -497,6 +499,8 @@ async def search_images(
             headers={"Retry-After": "5"},
         )
 
+
+    t1 = time.perf_counter()
     # Qdrant only searches images belonging to this user.
     results = await run_in_threadpool(
         search_user_images,
@@ -505,6 +509,8 @@ async def search_images(
         limit=request.limit,
         min_score=settings.SEARCH_MIN_SCORE,
     )
+    t2 = time.perf_counter()
+    logger.info("search embed=%.0fms qdrant=%.0fms hits=%d", (t1 - t0) * 1000, (t2 - t1) * 1000, len(results))
 
     results.sort(
         key=lambda result: result["score"],
