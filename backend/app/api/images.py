@@ -514,6 +514,8 @@ async def search_images(
         f"search embed={(t1 - t0) * 1000:.0f}ms qdrant={(t2 - t1) * 1000:.0f}ms hits={len(results)}",
         flush=True,
     )
+    print('THE RESULTS: ')
+    print(results)
     results.sort(
         key=lambda result: result["score"],
         reverse=True,
